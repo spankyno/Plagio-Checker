@@ -26,10 +26,17 @@ export interface SourceCandidate {
   url: string;
   snippet: string;
   publishedYear?: number;
+  /**
+   * Texto completo de la página (extraído y limpiado de HTML), obtenido
+   * solo para los candidatos más prometedores. Si no se pudo obtener,
+   * el pipeline usa `snippet` como respaldo (mucho menos fiable).
+   */
+  pageText?: string;
 }
 
 export type SourceProvider =
   | "duckduckgo"
+  | "serper"
   | "semantic_scholar"
   | "openalex"
   | "crossref"
@@ -48,6 +55,7 @@ export interface MatchedFragment {
   sourceText: string;
   sentenceIndex: number;
   similarity: number; // 0-1
+  matchType: "exacto" | "parcial" | "parafraseado";
 }
 
 export interface HighlightSpan {
@@ -83,6 +91,10 @@ export interface PlagiarismReport {
     sourcesQueried: SourceProvider[];
     sourcesFailed: SourceProvider[];
     processingTimeMs: number;
+    /** Nº total de páginas/candidatos distintos devueltos por las fuentes. */
+    candidatesFound: number;
+    /** De esos candidatos, cuántos pudimos leer a texto completo (no solo snippet). */
+    candidatesWithFullText: number;
   };
 }
 

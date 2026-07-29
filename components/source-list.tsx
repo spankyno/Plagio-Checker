@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 
 const PROVIDER_LABELS: Record<SourceProvider, string> = {
   duckduckgo: "Web (DuckDuckGo)",
+  serper: "Web (Google vía Serper)",
   semantic_scholar: "Semantic Scholar",
   openalex: "OpenAlex",
   crossref: "Crossref",

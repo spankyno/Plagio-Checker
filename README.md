@@ -35,9 +35,20 @@ Usuario pega texto
           ▼
 ┌────────────────────────────────────────────────────────┐
 │  Búsqueda paralela (Promise.allSettled + caché 24h)      │
-│  DuckDuckGo · Semantic Scholar · OpenAlex · Crossref ·   │
-│  arXiv · Wikipedia                                       │
-└────────────────────────────────────────────────────────┘
+│  Serper (si hay clave) · DuckDuckGo · Semantic Scholar · │
+│  OpenAlex · Crossref · arXiv · Wikipedia                 │
+└──────────────────────┬───────────────────────────────────┘
+                        │
+                        ▼
+┌────────────────────────────────────────────────────────┐
+│  Descarga de página completa (top ~12 candidatos)        │
+│  Los snippets de los buscadores son solo 1-2 frases: sin │
+│  esto, la comparación es demasiado pobre para detectar   │
+│  plagio real. Se cachea por URL 24h.                     │
+└──────────────────────┬───────────────────────────────────┘
+                        │
+                        ▼
+          Comparación frase-a-frase (usuario × fuente)
           │
           ▼
 ┌────────────────────┐      ┌───────────────────────────┐
@@ -86,7 +97,8 @@ Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista complet
 
 | Variable | Para qué sirve | Si no se configura |
 |---|---|---|
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas + rate limiting distribuido | Caché y rate limiting en memoria (por instancia) |
+| `SERPER_API_KEY` | Búsqueda web general fiable (resultados de Google vía API) | Solo se usa DuckDuckGo (scraping), menos fiable en producción |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas/páginas + rate limiting distribuido | Caché y rate limiting en memoria (por instancia) |
 | `HF_API_TOKEN` | Autenticarse en Hugging Face Inference API | Se usa el rate limit anónimo de HF (más lento) |
 | `HF_AI_DETECTOR_MODEL` | Cambiar el modelo de detección de IA | Se usa `Hello-SimpleAI/chatgpt-detector-roberta` |
 | `SEMANTIC_SCHOLAR_API_KEY` | Subir el límite del free tier de Semantic Scholar | Se usa el límite anónimo (más bajo) |
@@ -94,6 +106,14 @@ Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista complet
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SECONDS` | Nº de comprobaciones permitidas por IP y ventana | `10` cada `3600` segundos |
 
 ## Añadir API keys opcionales
+
+### Serper.dev (**muy recomendado**)
+
+Sin esta clave, la única fuente de "web general" es DuckDuckGo vía scraping HTML (no tiene API oficial gratuita), que **con frecuencia queda bloqueado quien despliega desde una IP de centro de datos (como Vercel)**. Si tu texto no es contenido académico ni de Wikipedia, esto puede hacer que el informe muestre poco o ningún plagio aunque el texto esté copiado literalmente de una página real.
+
+1. Regístrate gratis en [serper.dev](https://serper.dev) (incluye créditos de regalo, sin tarjeta).
+2. Copia tu API key desde el panel.
+3. Añádela como `SERPER_API_KEY`.
 
 ### Upstash Redis (recomendado)
 
@@ -113,9 +133,9 @@ Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista complet
 1. Solicita una clave gratuita en [semanticscholar.org/product/api](https://www.semanticscholar.org/product/api#api-key).
 2. Añádela como `SEMANTIC_SCHOLAR_API_KEY`.
 
-### Google CSE / Serper / Tavily (futuro, no integrados todavía)
+### Tavily / Google CSE (futuro, no integrados todavía)
 
-El archivo `.env.example` ya reserva variables (`GOOGLE_CSE_API_KEY`, `SERPER_API_KEY`, `TAVILY_API_KEY`) para el día que se quiera ampliar la cobertura de búsqueda web más allá de DuckDuckGo. Añadir un nuevo proveedor es tan sencillo como crear un archivo en `lib/search/` siguiendo el patrón de los existentes y registrarlo en `lib/search/index.ts`.
+El archivo `.env.example` reserva variables (`GOOGLE_CSE_API_KEY`, `TAVILY_API_KEY`) para el día que se quiera diversificar aún más la cobertura de búsqueda web más allá de Serper y DuckDuckGo. Añadir un nuevo proveedor es tan sencillo como crear un archivo en `lib/search/` siguiendo el patrón de los existentes (por ejemplo `serper.ts`) y registrarlo en `lib/search/index.ts`.
 
 ## Estructura del proyecto
 
@@ -147,15 +167,16 @@ components/
 - [ ] **Autenticación con Clerk** — cuentas de usuario, historial de comprobaciones y planes con límites distintos.
 - [ ] Subida de archivos (`.docx`, `.pdf`) además de texto pegado.
 - [ ] Comprobación a partir de una URL.
-- [ ] Integrar proveedores de búsqueda adicionales (Serper.dev, Tavily, Google CSE) cuando haya créditos gratuitos disponibles, para ampliar la cobertura más allá de DuckDuckGo.
+- [ ] Integrar proveedores de búsqueda adicionales (Tavily, Google CSE) para diversificar aún más la cobertura web más allá de Serper y DuckDuckGo.
 - [ ] Exportar el informe en PDF.
 - [ ] Panel de administración con estadísticas de uso agregadas (sin datos personales).
 - [ ] Ajuste fino de los umbrales de clasificación (exacto/parcial/parafraseado) con un corpus de validación en español.
 
 ## Límites conocidos
 
-- **DuckDuckGo** se consulta mediante scraping de su versión HTML (no existe una API pública oficial gratuita): es un mecanismo "best effort" que puede fallar o dejar de funcionar si DuckDuckGo cambia su estructura. Por diseño, esto nunca bloquea el resto del informe.
-- La cobertura de fuentes es la de APIs **públicas y gratuitas**: no incluye bases de datos académicas de pago ni el índice completo de un buscador comercial.
+- **La cobertura de la web general depende de DuckDuckGo si no configuras `SERPER_API_KEY`.** DuckDuckGo no tiene API pública oficial gratuita, así que se consulta mediante scraping de su versión HTML, que **suele quedar bloqueado desde IPs de centros de datos** (incluidas las de Vercel). Si tu texto es contenido web general (no académico, no de Wikipedia) y el informe te da un 0% sospechoso, esto es la causa más probable — el propio informe muestra cuántos "candidatos encontrados" hubo para que puedas comprobarlo. La solución recomendada es añadir una clave gratuita de Serper.dev (ver más arriba).
+- El pipeline compara **frase a frase contra el texto completo de la página** (no solo el snippet del buscador) para las fuentes más prometedoras; para el resto de candidatos, si la descarga de la página falla (algunos sitios bloquean bots, devuelven contenido no-HTML, etc.), se usa el snippet como respaldo, con mucha menos capacidad de detección.
+- La cobertura de fuentes académicas es la de APIs **públicas y gratuitas**: no incluye bases de datos de pago ni el índice completo de un buscador comercial.
 - El detector de IA usa un modelo ligero de Hugging Face en su free tier: puede tardar (arranque en frío del modelo) o no estar disponible en momentos de alta demanda; en ese caso el informe indica explícitamente que el resultado es solo heurístico.
 - Ningún sistema de detección de plagio o de IA es infalible: trata los porcentajes como una señal orientativa, nunca como prueba definitiva.
 

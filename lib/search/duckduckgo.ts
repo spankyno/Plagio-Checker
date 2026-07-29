@@ -18,12 +18,24 @@ export async function searchDuckDuckGo(query: string): Promise<SourceCandidate[]
     url.toString(),
     {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "text/html,application/xhtml+xml",
+        "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+      },
       body: `q=${encodeURIComponent(query)}`,
     },
     7000
   );
   const html = await res.text();
+
+  // DuckDuckGo devuelve HTTP 200 incluso cuando bloquea la petición (página
+  // de aviso/CAPTCHA en vez de resultados). Lo detectamos explícitamente
+  // para no confundir "0 resultados reales" con "bloqueado silenciosamente".
+  if (/anomaly|unusual traffic|blocked/i.test(html) && !html.includes('class="result')) {
+    throw new Error("DuckDuckGo ha bloqueado la petición (posible límite de tasa por IP)");
+  }
+
   const $ = cheerio.load(html);
 
   const results: SourceCandidate[] = [];

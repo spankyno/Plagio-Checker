@@ -67,15 +67,25 @@ export default function ComoFuncionaPage() {
             <StepCard
               n="05"
               title="Búsqueda paralela en fuentes abiertas"
-              description="Las oraciones más distintivas del texto (las más largas y específicas) se usan como consultas contra DuckDuckGo, Semantic Scholar, OpenAlex, Crossref, arXiv y Wikipedia, todo en paralelo con Promise.allSettled: si una fuente falla o está saturada, el resto del informe se genera igualmente con las demás."
+              description="Las oraciones más distintivas del texto (las más largas y específicas) se usan como consultas contra Serper (resultados de Google, si hay clave configurada), DuckDuckGo, Semantic Scholar, OpenAlex, Crossref, arXiv y Wikipedia, todo en paralelo con Promise.allSettled: si una fuente falla o está saturada, el resto del informe se genera igualmente con las demás."
             />
             <StepCard
               n="06"
-              title="Scoring y clasificación de coincidencias"
-              description="Cada coincidencia se clasifica como exacta, parcial o parafraseada según qué combinación de las tres capas anteriores la detectó y con qué intensidad. El porcentaje de plagio final es la proporción de oraciones del texto con alguna coincidencia relevante; el resto se considera original."
+              title="Descarga del texto completo de la página"
+              description="Los buscadores solo devuelven un fragmento ('snippet') de 1-2 frases: es insuficiente para detectar plagio real. Por eso, para los candidatos más prometedores, se descarga y limpia el contenido completo de la página antes de compararla, y se cachea 24h por URL para no volver a descargarla en comprobaciones futuras."
             />
             <StepCard
               n="07"
+              title="Comparación frase a frase"
+              description="Cada oración del texto del usuario se compara contra cada oración del contenido descargado de la fuente, usando un vocabulario TF-IDF calculado conjuntamente para ese par (evita que una fuente muy larga 'diluya' una coincidencia real). Sobre la mejor coincidencia de cada oración se aplican Winnowing y MinHash para decidir si es exacta, parcial o una posible paráfrasis."
+            />
+            <StepCard
+              n="08"
+              title="Scoring y clasificación de coincidencias"
+              description="El porcentaje de plagio final es la proporción de oraciones del texto con alguna coincidencia relevante en al menos una fuente; el resto se considera original."
+            />
+            <StepCard
+              n="09"
               title="Detección de contenido generado por IA"
               description="Se combina un modelo open-source ligero servido de forma gratuita a través de la Hugging Face Inference API con heurísticas clásicas: uniformidad en la longitud de las oraciones ('burstiness'), variedad léxica y repetición de bigramas. Si el modelo no responde (por límites del free tier), el resultado se calcula solo con las heurísticas, y así se indica en el informe."
             />
@@ -91,13 +101,24 @@ export default function ComoFuncionaPage() {
           </ul>
 
           <h2 className="font-display text-2xl font-medium mt-14 mb-4">Límites honestos</h2>
-          <p className="text-muted leading-relaxed">
+          <p className="text-muted leading-relaxed mb-4">
             Ningún detector de plagio o de IA es infalible. Este proyecto usa
             fuentes públicas y gratuitas, lo que significa cobertura limitada
             frente a bases de datos comerciales de pago (por ejemplo, no
             indexa el contenido cerrado de editoriales académicas). Trata el
             resultado como una señal orientativa, no como una prueba
             definitiva.
+          </p>
+          <p className="text-muted leading-relaxed">
+            Un caso concreto a tener en cuenta: DuckDuckGo no ofrece una API
+            oficial gratuita, así que se consulta mediante scraping de su
+            versión HTML, y con frecuencia queda bloqueado cuando se despliega
+            desde una IP de centro de datos (como las de Vercel). Si el
+            informe muestra pocos o ningún candidato encontrado para un texto
+            que sabes que está copiado de una página web normal, esa es la
+            causa más probable — no un fallo del algoritmo de comparación en
+            sí. Configurar una clave gratuita de Serper.dev soluciona esto en
+            la mayoría de los casos.
           </p>
         </section>
       </main>

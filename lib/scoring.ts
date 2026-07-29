@@ -8,13 +8,21 @@ import type {
 } from "./types";
 import { generateNgramWindows, splitSentences, tokenizeWords } from "./preprocess";
 import { winnow, compareFingerprints } from "./winnowing";
-import { computeMinHashSignature, minHashSimilarity, shingles } from "./minhash";
-import { textCosineSimilarity } from "./tfidf";
+import { minHashSimilarity, computeMinHashSignature, shingles } from "./minhash";
+import { buildSharedVectors, cosineSimilarity, textCosineSimilarity } from "./tfidf";
 import { detectAiContent } from "./aiDetection";
 
-const EXACT_THRESHOLD = 0.55; // solapamiento de huellas Winnowing
-const PARTIAL_MINHASH_THRESHOLD = 0.35;
-const PARAPHRASE_COSINE_THRESHOLD = 0.3;
+// Umbral para aceptar una coincidencia frase-a-frase (TF-IDF + coseno,
+// calculado sobre un vocabulario compartido solo entre las frases en juego,
+// por eso puede ser más bajo que en una comparación documento-a-documento).
+const FRAGMENT_COSINE_THRESHOLD = 0.32;
+// A partir de aquí, dentro de una coincidencia ya aceptada, se considera
+// "exacta" (huellas Winnowing muy solapadas) o "parcial" (MinHash alto).
+const EXACT_FINGERPRINT_THRESHOLD = 0.5;
+const PARTIAL_FINGERPRINT_THRESHOLD = 0.22;
+const PARTIAL_MINHASH_THRESHOLD = 0.3;
+
+const MAX_CANDIDATE_SENTENCES = 180; // acota el coste de la comparación N×M
 
 interface SentenceMatchInfo {
   sentence: SentenceSpan;
@@ -32,10 +40,7 @@ export async function buildPlagiarismReport(
   const startTime = Date.now();
 
   const sentences = splitSentences(rawText);
-  const docWindows = generateNgramWindows(sentences);
-  const docFingerprints = winnow(docWindows);
-  const docShingles = shingles(tokenizeWords(rawText), 3);
-  const docSignature = computeMinHashSignature(docShingles);
+  const userSentenceTexts = sentences.map((s) => s.text);
 
   const sentenceInfo: SentenceMatchInfo[] = sentences.map((s) => ({
     sentence: s,
@@ -45,47 +50,66 @@ export async function buildPlagiarismReport(
   }));
 
   const sourceMatches: SourceMatch[] = [];
+  let candidatesWithFullText = 0;
 
   for (const candidate of candidates) {
-    const snippet = candidate.snippet || candidate.title;
-    if (!snippet || snippet.length < 20) continue;
+    // Usamos el texto completo de la página si se pudo descargar; si no,
+    // caemos al snippet del buscador (mucho más limitado, pero mejor que
+    // nada cuando la fuente no se pudo leer).
+    const content = candidate.pageText || candidate.snippet || candidate.title;
+    if (!content || content.length < 20) continue;
+    if (candidate.pageText) candidatesWithFullText++;
 
-    const snippetSentences = splitSentences(snippet);
-    const snippetWindows = generateNgramWindows(snippetSentences.length ? snippetSentences : [
-      { index: 0, start: 0, end: snippet.length, text: snippet },
-    ]);
-    const snippetFingerprints = winnow(snippetWindows);
-    const snippetShingles = shingles(tokenizeWords(snippet), 3);
-    const snippetSignature = computeMinHashSignature(snippetShingles);
+    const candidateSentenceSpans = splitSentences(content);
+    const candidateSentenceTexts = (
+      candidateSentenceSpans.length ? candidateSentenceSpans.map((s) => s.text) : [content]
+    ).slice(0, MAX_CANDIDATE_SENTENCES);
 
-    const { overlapRatio: fingerprintOverlap } = compareFingerprints(docFingerprints, snippetFingerprints);
-    const minhashScore = minHashSimilarity(docSignature, snippetSignature);
-    const cosineScore = textCosineSimilarity(rawText, snippet);
+    if (candidateSentenceTexts.length === 0) continue;
 
-    // Score combinado para decidir si esta fuente es relevante en absoluto.
-    const relevance = Math.max(fingerprintOverlap, minhashScore, cosineScore);
-    if (relevance < PARAPHRASE_COSINE_THRESHOLD) continue;
+    // Vectorizamos TODAS las frases (usuario + fuente) con un único IDF
+    // compartido: así cada comparación frase-a-frase es barata (un producto
+    // escalar) y no está distorsionada por el tamaño total de la fuente.
+    const { vectorsA: userVectors, vectorsB: candidateVectors } = buildSharedVectors(
+      userSentenceTexts,
+      candidateSentenceTexts
+    );
 
     const matchedFragments: MatchedFragment[] = [];
     let sentencesMatchedForSource = 0;
 
-    for (const info of sentenceInfo) {
-      const sentenceCosine = textCosineSimilarity(info.sentence.text, snippet);
-      if (sentenceCosine < PARAPHRASE_COSINE_THRESHOLD) continue;
+    for (let i = 0; i < sentences.length; i++) {
+      let bestJ = -1;
+      let bestCosine = 0;
 
-      const matchType = classifyMatch(fingerprintOverlap, minhashScore, sentenceCosine);
+      for (let j = 0; j < candidateVectors.length; j++) {
+        const cos = cosineSimilarity(userVectors[i], candidateVectors[j]);
+        if (cos > bestCosine) {
+          bestCosine = cos;
+          bestJ = j;
+        }
+      }
+
+      if (bestJ === -1 || bestCosine < FRAGMENT_COSINE_THRESHOLD) continue;
+
+      const info = sentenceInfo[i];
+      const candidateSentenceText = candidateSentenceTexts[bestJ];
+      const matchType = classifyFragment(info.sentence.text, candidateSentenceText, bestCosine);
+
       sentencesMatchedForSource++;
-
       matchedFragments.push({
         userText: info.sentence.text,
-        sourceText: snippet.slice(0, 200),
+        sourceText: candidateSentenceText.slice(0, 240),
         sentenceIndex: info.sentence.index,
-        similarity: sentenceCosine,
+        similarity: bestCosine,
+        matchType,
       });
 
-      if (sentenceCosine > info.bestSimilarity) {
-        info.bestSimilarity = sentenceCosine;
+      if (severityRank(matchType) > severityRank(info.bestMatchType)) {
         info.bestMatchType = matchType;
+      }
+      if (bestCosine > info.bestSimilarity) {
+        info.bestSimilarity = bestCosine;
       }
       if (!info.sourceIds.includes(candidate.id)) {
         info.sourceIds.push(candidate.id);
@@ -98,13 +122,16 @@ export async function buildPlagiarismReport(
       (sentencesMatchedForSource / Math.max(sentences.length, 1)) * 100
     );
 
+    const overallMatchType = matchedFragments.reduce<"exacto" | "parcial" | "parafraseado">(
+      (worst, f) => (severityRank(f.matchType) > severityRank(worst) ? f.matchType : worst),
+      "parafraseado"
+    );
+
     sourceMatches.push({
       source: candidate,
       overlapPercent: Math.min(100, overlapPercent),
-      matchType: classifyMatch(fingerprintOverlap, minhashScore, cosineScore),
-      matchedFragments: matchedFragments
-        .sort((a, b) => b.similarity - a.similarity)
-        .slice(0, 5),
+      matchType: overallMatchType,
+      matchedFragments: matchedFragments.sort((a, b) => b.similarity - a.similarity).slice(0, 5),
     });
   }
 
@@ -146,23 +173,73 @@ export async function buildPlagiarismReport(
       sourcesQueried,
       sourcesFailed,
       processingTimeMs: Date.now() - startTime,
+      candidatesFound: candidates.length,
+      candidatesWithFullText,
     },
   };
 }
 
-function classifyMatch(
-  fingerprintOverlap: number,
-  minhashScore: number,
-  cosineScore: number
+/**
+ * Clasifica una coincidencia frase-a-frase ya aceptada (coseno por encima
+ * del umbral) combinando dos señales adicionales, calculadas solo sobre
+ * ese par de frases (barato, porque son textos cortos):
+ * - Winnowing: ¿comparten n-gramas exactos? → "exacto".
+ * - MinHash: ¿comparten buena parte de su vocabulario en el mismo orden
+ *   aproximado, sin ser copia literal? → "parcial".
+ * - Si no hay solapamiento léxico fuerte pero sí similitud temática → "parafraseado".
+ */
+function classifyFragment(
+  userSentence: string,
+  candidateSentence: string,
+  cosine: number
 ): "exacto" | "parcial" | "parafraseado" {
-  if (fingerprintOverlap >= EXACT_THRESHOLD) return "exacto";
-  // Solapamiento léxico (MinHash) alto pero sin huellas exactas: reordenado
-  // o con cambios menores → coincidencia parcial.
-  if (minhashScore >= PARTIAL_MINHASH_THRESHOLD) return "parcial";
-  // Solo similitud temática/vocabulario (TF-IDF) sin solapamiento léxico
-  // relevante → probable paráfrasis con redacción propia.
-  if (cosineScore >= PARAPHRASE_COSINE_THRESHOLD) return "parafraseado";
+  const userWindows = generateNgramWindows([
+    { index: 0, start: 0, end: userSentence.length, text: userSentence },
+  ]);
+  const candidateWindows = generateNgramWindows([
+    { index: 0, start: 0, end: candidateSentence.length, text: candidateSentence },
+  ]);
+  const userFingerprints = winnow(userWindows);
+  const candidateFingerprints = winnow(candidateWindows);
+  const { overlapRatio } = compareFingerprints(userFingerprints, candidateFingerprints);
+
+  // Coincidencia casi literal: huellas Winnowing muy solapadas, o una
+  // similitud de coseno extremadamente alta (frases prácticamente idénticas
+  // aunque el tokenizado de Winnowing no las alinee perfectamente).
+  if (overlapRatio >= EXACT_FINGERPRINT_THRESHOLD || cosine >= 0.92) return "exacto";
+
+  const userSig = computeMinHashSignature(shingles(tokenizeWords(userSentence), 3));
+  const candidateSig = computeMinHashSignature(shingles(tokenizeWords(candidateSentence), 3));
+  const minhash = minHashSimilarity(userSig, candidateSig);
+
+  if (overlapRatio >= PARTIAL_FINGERPRINT_THRESHOLD || minhash >= PARTIAL_MINHASH_THRESHOLD) {
+    return "parcial";
+  }
+
   return "parafraseado";
+}
+
+function severityRank(type: "exacto" | "parcial" | "parafraseado" | "ninguno"): number {
+  switch (type) {
+    case "exacto":
+      return 3;
+    case "parcial":
+      return 2;
+    case "parafraseado":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Similitud rápida y barata (documento completo vs. snippet corto) usada
+ * SOLO para priorizar qué candidatos merecen que descarguemos su página
+ * completa (ver pageFetch.ts). No se usa para la puntuación final: para eso
+ * se compara frase a frase con el contenido completo ya descargado.
+ */
+export function quickRelevanceScore(rawText: string, snippet: string): number {
+  return textCosineSimilarity(rawText, snippet);
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { SourceCandidate, SourceProvider } from "../types";
 import { getCached, setCached } from "../cache";
 import { searchDuckDuckGo } from "./duckduckgo";
+import { searchSerper } from "./serper";
 import { searchSemanticScholar } from "./semanticScholar";
 import { searchOpenAlex } from "./openAlex";
 import { searchCrossref } from "./crossref";
@@ -11,12 +12,21 @@ export type ProviderFn = (query: string) => Promise<SourceCandidate[]>;
 
 export const PROVIDERS: Record<SourceProvider, ProviderFn> = {
   duckduckgo: searchDuckDuckGo,
+  serper: searchSerper,
   semantic_scholar: searchSemanticScholar,
   openalex: searchOpenAlex,
   crossref: searchCrossref,
   arxiv: searchArxiv,
   wikipedia: searchWikipedia,
 };
+
+/**
+ * Serper.dev requiere API key; si no está configurada, se excluye del
+ * conjunto de proveedores activos en vez de fallar en cada consulta.
+ */
+function activeProviders(requested: SourceProvider[]): SourceProvider[] {
+  return requested.filter((p) => p !== "serper" || Boolean(process.env.SERPER_API_KEY));
+}
 
 export interface AggregatedSearchResult {
   candidates: SourceCandidate[];
@@ -33,13 +43,14 @@ export async function searchAllSources(
   queries: string[],
   enabledProviders: SourceProvider[] = Object.keys(PROVIDERS) as SourceProvider[]
 ): Promise<AggregatedSearchResult> {
+  const providers = activeProviders(enabledProviders);
   const failed = new Set<SourceProvider>();
   const queried = new Set<SourceProvider>();
   const seen = new Map<string, SourceCandidate>();
 
   const tasks: Promise<void>[] = [];
 
-  for (const provider of enabledProviders) {
+  for (const provider of providers) {
     for (const query of queries) {
       queried.add(provider);
       tasks.push(

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { normalizeText, countWords } from "@/lib/preprocess";
-import { selectSearchQueries, buildPlagiarismReport } from "@/lib/scoring";
+import { selectSearchQueries, buildPlagiarismReport, quickRelevanceScore } from "@/lib/scoring";
 import { searchAllSources } from "@/lib/search";
+import { fetchPageText } from "@/lib/search/pageFetch";
 import { getCached, setCached } from "@/lib/cache";
 import type { CheckRequestBody, SourceCandidate } from "@/lib/types";
 
@@ -11,6 +12,10 @@ export const maxDuration = 60;
 
 const MAX_WORDS = Number(process.env.MAX_WORDS ?? 5000);
 const MIN_WORDS = 30;
+// Nº de candidatos a los que descargamos la página completa. Se priorizan
+// por una similitud rápida y barata (texto completo vs. snippet), para no
+// gastar tiempo/latencia bajándonos páginas irrelevantes.
+const MAX_FULL_TEXT_FETCHES = 12;
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
@@ -79,6 +84,8 @@ export async function POST(req: NextRequest) {
   const excluded = new Set(body.excludedSourceIds ?? []);
   const filteredCandidates = candidates.filter((c) => !excluded.has(c.id));
 
+  await ensureFullTextForTopCandidates(text, filteredCandidates);
+
   const report = await buildPlagiarismReport(
     text,
     filteredCandidates,
@@ -99,4 +106,31 @@ function simpleHash(text: string): string {
     hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
   }
   return `${hash.toString(36)}-${text.length}`;
+}
+
+/**
+ * Descarga la página completa solo de los candidatos más prometedores
+ * (según una similitud rápida texto-vs-snippet), y muta cada candidato en
+ * el sitio añadiéndole `pageText`. Sin este paso, el pipeline solo tendría
+ * el snippet de 1-2 frases del buscador para comparar, lo que produce
+ * falsos negativos graves en textos copiados de páginas web normales.
+ */
+async function ensureFullTextForTopCandidates(
+  text: string,
+  candidates: SourceCandidate[]
+): Promise<void> {
+  const ranked = [...candidates].sort(
+    (a, b) =>
+      quickRelevanceScore(text, b.snippet || b.title) -
+      quickRelevanceScore(text, a.snippet || a.title)
+  );
+
+  const toFetch = ranked.slice(0, MAX_FULL_TEXT_FETCHES);
+
+  await Promise.allSettled(
+    toFetch.map(async (candidate) => {
+      const pageText = await fetchPageText(candidate.url);
+      if (pageText) candidate.pageText = pageText;
+    })
+  );
 }

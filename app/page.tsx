@@ -207,6 +207,10 @@ export default function HomePage() {
                 <span>·</span>
                 <span>{data.report.stats.sentenceCount} oraciones</span>
                 <span>·</span>
+                <span>{data.report.stats.candidatesFound} candidatos encontrados</span>
+                <span>·</span>
+                <span>{data.report.stats.candidatesWithFullText} con texto completo analizado</span>
+                <span>·</span>
                 <span>{data.report.stats.processingTimeMs} ms de análisis</span>
                 {data.report.stats.sourcesFailed.length > 0 && (
                   <>
@@ -217,6 +221,17 @@ export default function HomePage() {
                   </>
                 )}
               </div>
+
+              {data.report.stats.candidatesFound === 0 && (
+                <div className="rounded-md border border-accent-partial bg-accent-partial-bg text-accent-partial px-4 py-3 text-sm">
+                  Ninguna fuente devolvió candidatos para este texto. Es
+                  habitual si DuckDuckGo ha bloqueado la petición (ocurre con
+                  frecuencia en despliegues en la nube) y el texto no
+                  coincide con contenido académico o de Wikipedia. Añadir una
+                  clave gratuita de Serper.dev mejora mucho la cobertura de
+                  la web general — ver la sección correspondiente en el README.
+                </div>
+              )}
 
               <Card>
                 <CardContent className="p-5">

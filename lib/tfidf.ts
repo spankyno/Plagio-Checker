@@ -74,3 +74,25 @@ export function textCosineSimilarity(textA: string, textB: string): number {
   const vecB = tfidfVector(tfB, idf);
   return cosineSimilarity(vecA, vecB);
 }
+
+/**
+ * Vectoriza dos listas de frases con un IDF calculado sobre el corpus
+ * conjunto (todas las frases de ambos lados). Esto permite comparar cada
+ * frase del usuario contra cada frase de una fuente de forma consistente y
+ * barata (sin recalcular IDF en cada par), evitando el problema de
+ * "dilución": comparar una frase corta contra el documento completo de una
+ * fuente larga infravalora coincidencias reales que sí aparecen en una
+ * frase concreta de esa fuente.
+ */
+export function buildSharedVectors(
+  textsA: string[],
+  textsB: string[]
+): { vectorsA: Vector[]; vectorsB: Vector[] } {
+  const tfsA = textsA.map((t) => termFrequencies(t));
+  const tfsB = textsB.map((t) => termFrequencies(t));
+  const idf = inverseDocumentFrequencies([...tfsA, ...tfsB]);
+  return {
+    vectorsA: tfsA.map((tf) => tfidfVector(tf, idf)),
+    vectorsB: tfsB.map((tf) => tfidfVector(tf, idf)),
+  };
+}
