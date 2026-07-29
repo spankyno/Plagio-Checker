@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { normalizeText, countWords } from "@/lib/preprocess";
+import { selectSearchQueries, buildPlagiarismReport } from "@/lib/scoring";
+import { searchAllSources } from "@/lib/search";
+import { getCached, setCached } from "@/lib/cache";
+import type { CheckRequestBody, SourceCandidate } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const MAX_WORDS = Number(process.env.MAX_WORDS ?? 5000);
+const MIN_WORDS = 30;
+
+export async function POST(req: NextRequest) {
+  const ip = getClientIp(req.headers);
+  const rate = await checkRateLimit(`check:${ip}`);
+
+  if (!rate.success) {
+    return NextResponse.json(
+      {
+        error:
+          "Has alcanzado el límite de comprobaciones por hora. Inténtalo de nuevo más tarde.",
+        resetAt: rate.resetAt,
+      },
+      { status: 429 }
+    );
+  }
+
+  let body: CheckRequestBody;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Cuerpo de la petición inválido." }, { status: 400 });
+  }
+
+  const text = normalizeText(body.text ?? "");
+  const wordCount = countWords(text);
+
+  if (!text || wordCount < MIN_WORDS) {
+    return NextResponse.json(
+      { error: `El texto debe tener al menos ${MIN_WORDS} palabras.` },
+      { status: 400 }
+    );
+  }
+
+  if (wordCount > MAX_WORDS) {
+    return NextResponse.json(
+      { error: `El texto supera el límite de ${MAX_WORDS} palabras.` },
+      { status: 400 }
+    );
+  }
+
+  const textHash = simpleHash(text);
+  const candidatesCacheKey = `candidates:${textHash}`;
+
+  let candidates = await getCached<SourceCandidate[]>(candidatesCacheKey);
+  let queried: string[] = [];
+  let failed: string[] = [];
+
+  if (!candidates) {
+    const queries = selectSearchQueries(text);
+    const result = await searchAllSources(queries as string[]);
+    candidates = result.candidates;
+    queried = result.queried;
+    failed = result.failed;
+    // Cache corta (10 min) para permitir recalcular excluyendo fuentes sin
+    // volver a golpear las APIs externas.
+    await setCached(candidatesCacheKey, candidates, 60 * 10);
+    await setCached(`${candidatesCacheKey}:meta`, { queried, failed }, 60 * 10);
+  } else {
+    const meta = await getCached<{ queried: string[]; failed: string[] }>(
+      `${candidatesCacheKey}:meta`
+    );
+    queried = meta?.queried ?? [];
+    failed = meta?.failed ?? [];
+  }
+
+  const excluded = new Set(body.excludedSourceIds ?? []);
+  const filteredCandidates = candidates.filter((c) => !excluded.has(c.id));
+
+  const report = await buildPlagiarismReport(
+    text,
+    filteredCandidates,
+    queried as never,
+    failed as never
+  );
+
+  return NextResponse.json({
+    report,
+    availableSources: candidates.map((c) => ({ id: c.id, title: c.title, provider: c.provider })),
+    rateLimit: { remaining: rate.remaining, limit: rate.limit },
+  });
+}
+
+function simpleHash(text: string): string {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return `${hash.toString(36)}-${text.length}`;
+}

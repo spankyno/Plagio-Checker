@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f4f1ea;
+  --background-raised: #ffffff;
+  --foreground: #1c1a17;
+  --muted: #6b6459;
+  --muted-2: #948c7e;
+  --border: #ddd6c8;
+  --border-strong: #c7bda8;
+
+  --accent-original: #0f5e4c;
+  --accent-original-bg: #e3efe9;
+  --accent-plagio: #8a1f2b;
+  --accent-plagio-bg: #f6e6e5;
+  --accent-partial: #9a6a11;
+  --accent-partial-bg: #f6ecd8;
+  --accent-ai: #4a3a7a;
+  --accent-ai-bg: #ece7f7;
+
+  --ring: #1c1a17;
+
+  --font-display: var(--font-newsreader);
+  --font-body: var(--font-public-sans);
+  --font-mono: var(--font-plex-mono);
+}
+
+.dark {
+  --background: #14120f;
+  --background-raised: #1c1915;
+  --foreground: #ece6d9;
+  --muted: #a89e8c;
+  --muted-2: #7d7566;
+  --border: #322c24;
+  --border-strong: #453d31;
+
+  --accent-original: #4fbe9c;
+  --accent-original-bg: #182a24;
+  --accent-plagio: #e8707c;
+  --accent-plagio-bg: #2e1a1c;
+  --accent-partial: #e3b25a;
+  --accent-partial-bg: #2e2415;
+  --accent-ai: #b3a1e8;
+  --accent-ai-bg: #241f36;
+
+  --ring: #ece6d9;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-background-raised: var(--background-raised);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-2: var(--muted-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent-original: var(--accent-original);
+  --color-accent-original-bg: var(--accent-original-bg);
+  --color-accent-plagio: var(--accent-plagio);
+  --color-accent-plagio-bg: var(--accent-plagio-bg);
+  --color-accent-partial: var(--accent-partial);
+  --color-accent-partial-bg: var(--accent-partial-bg);
+  --color-accent-ai: var(--accent-ai);
+  --color-accent-ai-bg: var(--accent-ai-bg);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0/22px 22px,
+    var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+::selection {
+  background: var(--accent-plagio);
+  color: var(--background-raised);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sello de "documento" decorativo */
+.stamp-rotate {
+  transform: rotate(-6deg);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: rise-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+mark.match-exacto {
+  background: var(--accent-plagio-bg);
+  color: var(--accent-plagio);
+  box-shadow: inset 0 -2px 0 0 var(--accent-plagio);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+mark.match-parcial {
+  background: var(--accent-partial-bg);
+  color: var(--accent-partial);
+  box-shadow: inset 0 -2px 0 0 var(--accent-partial);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+mark.match-parafraseado {
+  background: var(--accent-ai-bg);
+  color: var(--accent-ai);
+  box-shadow: inset 0 -2px 0 0 var(--accent-ai);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}

@@ -1,0 +1,164 @@
+# Plagio Checker
+
+Detección de plagio + detección de contenido generado por IA, **100% gratuita** de operar. Sin login, sin base de datos de usuarios, sin tarjeta de crédito.
+
+Combina algoritmos clásicos de similitud de texto (Winnowing, MinHash + LSH, TF-IDF + coseno) con búsqueda paralela en fuentes públicas (DuckDuckGo, Semantic Scholar, OpenAlex, Crossref, arXiv, Wikipedia) y un detector de contenido de IA basado en un modelo open-source gratuito + heurísticas.
+
+> Ve a **"Cómo funciona"** dentro de la propia app para una explicación detallada, paso a paso, de cada algoritmo.
+
+## Índice
+
+- [Arquitectura](#arquitectura)
+- [Desplegar en Vercel en menos de 3 minutos](#desplegar-en-vercel-en-menos-de-3-minutos)
+- [Desarrollo local](#desarrollo-local)
+- [Variables de entorno](#variables-de-entorno)
+- [Añadir API keys opcionales](#añadir-api-keys-opcionales)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Roadmap](#roadmap)
+- [Límites conocidos](#límites-conocidos)
+- [Licencia](#licencia)
+
+## Arquitectura
+
+```
+Usuario pega texto
+        │
+        ▼
+┌────────────────────┐
+│   Preprocesado      │  normalización, oraciones, n-gramas (6-12 palabras)
+└─────────┬───────────┘
+          │
+          ├──────────────► Winnowing (fingerprinting)      ┐
+          ├──────────────► MinHash + LSH (similitud)        ├─► Scoring combinado
+          └──────────────► TF-IDF + coseno (paráfrasis)    ┘
+          │
+          ▼
+┌────────────────────────────────────────────────────────┐
+│  Búsqueda paralela (Promise.allSettled + caché 24h)      │
+│  DuckDuckGo · Semantic Scholar · OpenAlex · Crossref ·   │
+│  arXiv · Wikipedia                                       │
+└────────────────────────────────────────────────────────┘
+          │
+          ▼
+┌────────────────────┐      ┌───────────────────────────┐
+│  Reporte final       │◄────│ Detección de IA (HF free)  │
+│  % originalidad       │      │  + heurísticas             │
+│  % plagio (exacto/    │      └───────────────────────────┘
+│    parcial)           │
+│  texto resaltado       │
+│  lista de fuentes      │
+└────────────────────┘
+```
+
+Todo el pipeline corre en una única ruta de API serverless (`app/api/check/route.ts`), pensada para el plan gratuito de Vercel:
+
+- **Rate limiting por IP** (Upstash Redis si está configurado; si no, en memoria).
+- **Caché agresiva** de resultados de búsqueda (24h) para maximizar el uso de los free tiers de cada API.
+- **Caché corta de candidatos** (10 min) para poder excluir fuentes y recalcular sin volver a consultar las APIs externas.
+- **Tolerancia a fallos**: si una fuente cae o se satura, el resto del informe se genera igual (`Promise.allSettled`).
+- **No se almacena el texto del usuario** de forma permanente en ningún momento.
+
+## Desplegar en Vercel en menos de 3 minutos
+
+1. Haz fork o sube este repositorio a tu cuenta de GitHub.
+2. Entra en [vercel.com/new](https://vercel.com/new) e importa el repositorio.
+3. Vercel detecta Next.js automáticamente — no hace falta tocar la configuración de build.
+4. (Opcional pero recomendado) Añade las variables de entorno de [Upstash Redis](#añadir-api-keys-opcionales) para tener rate limiting y caché persistentes entre invocaciones.
+5. Pulsa **Deploy**. En un par de minutos tendrás la app funcionando en tu propio dominio `*.vercel.app`.
+
+Sin ninguna variable de entorno configurada, la app **funciona igualmente**: cae a caché y rate limiting en memoria, y a heurísticas puras si no hay token de Hugging Face.
+
+## Desarrollo local
+
+Requiere Node.js 20 o superior.
+
+```bash
+npm install
+cp .env.example .env.local   # opcional, rellena lo que quieras usar
+npm run dev
+```
+
+Abre [http://localhost:3000](http://localhost:3000).
+
+## Variables de entorno
+
+Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista completa y comentada. Las más relevantes:
+
+| Variable | Para qué sirve | Si no se configura |
+|---|---|---|
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas + rate limiting distribuido | Caché y rate limiting en memoria (por instancia) |
+| `HF_API_TOKEN` | Autenticarse en Hugging Face Inference API | Se usa el rate limit anónimo de HF (más lento) |
+| `HF_AI_DETECTOR_MODEL` | Cambiar el modelo de detección de IA | Se usa `Hello-SimpleAI/chatgpt-detector-roberta` |
+| `SEMANTIC_SCHOLAR_API_KEY` | Subir el límite del free tier de Semantic Scholar | Se usa el límite anónimo (más bajo) |
+| `MAX_WORDS` | Límite de palabras por comprobación | `5000` |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SECONDS` | Nº de comprobaciones permitidas por IP y ventana | `10` cada `3600` segundos |
+
+## Añadir API keys opcionales
+
+### Upstash Redis (recomendado)
+
+1. Crea una cuenta gratuita en [upstash.com](https://upstash.com).
+2. Crea una base de datos Redis (elige una región cercana a donde despliegues en Vercel).
+3. Copia el **REST URL** y el **REST TOKEN** desde el panel de la base de datos.
+4. Añádelos como `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` en las variables de entorno del proyecto en Vercel (o en `.env.local` en desarrollo).
+
+### Hugging Face (opcional)
+
+1. Crea una cuenta gratuita en [huggingface.co](https://huggingface.co).
+2. Genera un token de solo lectura en [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens).
+3. Añádelo como `HF_API_TOKEN`.
+
+### Semantic Scholar (opcional)
+
+1. Solicita una clave gratuita en [semanticscholar.org/product/api](https://www.semanticscholar.org/product/api#api-key).
+2. Añádela como `SEMANTIC_SCHOLAR_API_KEY`.
+
+### Google CSE / Serper / Tavily (futuro, no integrados todavía)
+
+El archivo `.env.example` ya reserva variables (`GOOGLE_CSE_API_KEY`, `SERPER_API_KEY`, `TAVILY_API_KEY`) para el día que se quiera ampliar la cobertura de búsqueda web más allá de DuckDuckGo. Añadir un nuevo proveedor es tan sencillo como crear un archivo en `lib/search/` siguiendo el patrón de los existentes y registrarlo en `lib/search/index.ts`.
+
+## Estructura del proyecto
+
+```
+app/
+  page.tsx                 → interfaz principal (textarea + resultados)
+  como-funciona/page.tsx   → página explicativa del enfoque técnico
+  api/check/route.ts       → endpoint que orquesta todo el pipeline
+lib/
+  preprocess.ts            → normalización, oraciones, tokenización, n-gramas
+  winnowing.ts             → fingerprinting (coincidencias exactas/casi exactas)
+  minhash.ts               → MinHash + LSH (similitud aproximada)
+  tfidf.ts                 → TF-IDF + similitud del coseno (paráfrasis)
+  scoring.ts               → combina las tres capas en un informe final
+  aiDetection.ts           → detección de contenido IA (HF + heurísticas)
+  cache.ts                 → caché (Upstash Redis o memoria)
+  rateLimit.ts             → rate limiting por IP (Upstash o memoria)
+  search/
+    duckduckgo.ts           semanticScholar.ts   openAlex.ts
+    crossref.ts              arxiv.ts             wikipedia.ts
+    index.ts                → orquestador (Promise.allSettled + caché)
+components/
+  ui/                      → primitivas de interfaz (estilo shadcn/ui)
+  score-cards.tsx, source-list.tsx, highlighted-text.tsx, theme-toggle.tsx
+```
+
+## Roadmap
+
+- [ ] **Autenticación con Clerk** — cuentas de usuario, historial de comprobaciones y planes con límites distintos.
+- [ ] Subida de archivos (`.docx`, `.pdf`) además de texto pegado.
+- [ ] Comprobación a partir de una URL.
+- [ ] Integrar proveedores de búsqueda adicionales (Serper.dev, Tavily, Google CSE) cuando haya créditos gratuitos disponibles, para ampliar la cobertura más allá de DuckDuckGo.
+- [ ] Exportar el informe en PDF.
+- [ ] Panel de administración con estadísticas de uso agregadas (sin datos personales).
+- [ ] Ajuste fino de los umbrales de clasificación (exacto/parcial/parafraseado) con un corpus de validación en español.
+
+## Límites conocidos
+
+- **DuckDuckGo** se consulta mediante scraping de su versión HTML (no existe una API pública oficial gratuita): es un mecanismo "best effort" que puede fallar o dejar de funcionar si DuckDuckGo cambia su estructura. Por diseño, esto nunca bloquea el resto del informe.
+- La cobertura de fuentes es la de APIs **públicas y gratuitas**: no incluye bases de datos académicas de pago ni el índice completo de un buscador comercial.
+- El detector de IA usa un modelo ligero de Hugging Face en su free tier: puede tardar (arranque en frío del modelo) o no estar disponible en momentos de alta demanda; en ese caso el informe indica explícitamente que el resultado es solo heurístico.
+- Ningún sistema de detección de plagio o de IA es infalible: trata los porcentajes como una señal orientativa, nunca como prueba definitiva.
+
+## Licencia
+
+MIT — ver [`LICENSE`](./LICENSE).
