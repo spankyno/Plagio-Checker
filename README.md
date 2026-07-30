@@ -68,6 +68,7 @@ Todo el pipeline corre en una única ruta de API serverless (`app/api/check/rout
 - **Caché corta de candidatos** (10 min) para poder excluir fuentes y recalcular sin volver a consultar las APIs externas.
 - **Tolerancia a fallos**: si una fuente cae o se satura, el resto del informe se genera igual (`Promise.allSettled`).
 - **No se almacena el texto del usuario** de forma permanente en ningún momento.
+- **Extracción de HTML consciente de límites de bloque**: al limpiar el HTML descargado se insertan espacios explícitos entre `<p>`, `<div>`, `<li>`, celdas de tabla, etc. Sin esto, el HTML minificado real (sin saltos de línea entre etiquetas) fusiona palabras de párrafos distintos en una sola cadena, lo que puede anular por completo la detección aunque el texto esté copiado literalmente.
 
 ## Desplegar en Vercel en menos de 3 minutos
 
