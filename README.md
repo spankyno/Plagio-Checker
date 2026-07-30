@@ -13,6 +13,9 @@ Combina algoritmos clásicos de similitud de texto (Winnowing, MinHash + LSH, TF
 - [Desarrollo local](#desarrollo-local)
 - [Variables de entorno](#variables-de-entorno)
 - [Añadir API keys opcionales](#añadir-api-keys-opcionales)
+- [Planes de usuario y Clerk](#planes-de-usuario-y-clerk)
+- [Protección anti-bots (Turnstile)](#protección-anti-bots-turnstile)
+- [Panel de observabilidad](#panel-de-observabilidad)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Roadmap](#roadmap)
 - [Límites conocidos](#límites-conocidos)
@@ -35,8 +38,9 @@ Usuario pega texto
           ▼
 ┌────────────────────────────────────────────────────────┐
 │  Búsqueda paralela (Promise.allSettled + caché 24h)      │
-│  Serper (si hay clave) · DuckDuckGo · Semantic Scholar · │
-│  OpenAlex · Crossref · arXiv · Wikipedia                 │
+│  Serper (si hay clave) · Google CSE (si hay clave) ·     │
+│  DuckDuckGo · Semantic Scholar · OpenAlex · Crossref ·   │
+│  arXiv · Wikipedia                                       │
 └──────────────────────┬───────────────────────────────────┘
                         │
                         ▼
@@ -64,10 +68,12 @@ Usuario pega texto
 Todo el pipeline corre en una única ruta de API serverless (`app/api/check/route.ts`), pensada para el plan gratuito de Vercel:
 
 - **Rate limiting por IP** (Upstash Redis si está configurado; si no, en memoria).
+- **Cuotas diarias por plan** (sin registro / registrado / Pro — ver [Planes de usuario y Clerk](#planes-de-usuario-y-clerk)), independientes del rate limiting general.
+- **Protección anti-bots opcional** con Cloudflare Turnstile (ver [Protección anti-bots](#protección-anti-bots-turnstile)).
 - **Caché agresiva** de resultados de búsqueda (24h) para maximizar el uso de los free tiers de cada API.
 - **Caché corta de candidatos** (10 min) para poder excluir fuentes y recalcular sin volver a consultar las APIs externas.
 - **Tolerancia a fallos**: si una fuente cae o se satura, el resto del informe se genera igual (`Promise.allSettled`).
-- **No se almacena el texto del usuario** de forma permanente en ningún momento.
+- **No se almacena el texto del usuario** de forma permanente en ningún momento — tampoco en el log de observabilidad del panel (ver [Panel de observabilidad](#panel-de-observabilidad)).
 - **Extracción de HTML consciente de límites de bloque**: al limpiar el HTML descargado se insertan espacios explícitos entre `<p>`, `<div>`, `<li>`, celdas de tabla, etc. Sin esto, el HTML minificado real (sin saltos de línea entre etiquetas) fusiona palabras de párrafos distintos en una sola cadena, lo que puede anular por completo la detección aunque el texto esté copiado literalmente.
 
 ## Desplegar en Vercel en menos de 3 minutos
@@ -98,13 +104,18 @@ Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista complet
 
 | Variable | Para qué sirve | Si no se configura |
 |---|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` | Cuentas de usuario y planes (registrado/Pro) | Todo el mundo usa el plan "sin registro" |
+| `ADMIN_USER_IDS` | Quién puede ver `/panel` (con Clerk configurado) | Nadie puede acceder al panel |
+| `ADMIN_PANEL_TOKEN` | Acceso a `/panel` sin Clerk (`?token=...`) | Panel inaccesible si tampoco hay Clerk |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Protección anti-bots en el formulario | Sin protección anti-bots |
 | `SERPER_API_KEY` | Búsqueda web general fiable (resultados de Google vía API) | Solo se usa DuckDuckGo (scraping), menos fiable en producción |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas/páginas + rate limiting distribuido | Caché y rate limiting en memoria (por instancia) |
+| `GOOGLE_CSE_API_KEY` / `GOOGLE_CSE_ENGINE_ID` | Segunda fuente de búsqueda web (Google Programmable Search) | No se consulta esta fuente |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas/páginas + rate limiting + cuotas distribuidas | Caché, rate limiting y cuotas en memoria (por instancia) |
 | `HF_API_TOKEN` | Autenticarse en Hugging Face Inference API | Se usa el rate limit anónimo de HF (más lento) |
 | `HF_AI_DETECTOR_MODEL` | Cambiar el modelo de detección de IA | Se usa `Hello-SimpleAI/chatgpt-detector-roberta` |
 | `SEMANTIC_SCHOLAR_API_KEY` | Subir el límite del free tier de Semantic Scholar | Se usa el límite anónimo (más bajo) |
 | `MAX_WORDS` | Límite de palabras por comprobación | `5000` |
-| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SECONDS` | Nº de comprobaciones permitidas por IP y ventana | `10` cada `3600` segundos |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SECONDS` | Nº de comprobaciones permitidas por IP y ventana (anti-abuso, no es la cuota por plan) | `10` cada `3600` segundos |
 
 ## Añadir API keys opcionales
 
@@ -138,13 +149,65 @@ Sin esta clave, la única fuente de "web general" es DuckDuckGo vía scraping HT
 
 El archivo `.env.example` reserva variables (`GOOGLE_CSE_API_KEY`, `TAVILY_API_KEY`) para el día que se quiera diversificar aún más la cobertura de búsqueda web más allá de Serper y DuckDuckGo. Añadir un nuevo proveedor es tan sencillo como crear un archivo en `lib/search/` siguiendo el patrón de los existentes (por ejemplo `serper.ts`) y registrarlo en `lib/search/index.ts`.
 
+## Planes de usuario y Clerk
+
+La app tiene tres niveles de uso, controlados por [Clerk](https://clerk.com) (autenticación) y aplicados como una cuota diaria en `lib/quota.ts`:
+
+| Plan | Comprobaciones/día | Requisito | Coste |
+|---|---|---|---|
+| Sin registro | 1 | Ninguno | Gratis |
+| Registrado | 3 | Cuenta gratuita (Clerk) | Gratis |
+| Pro | Ilimitadas | Cuenta + marcado manual como Pro | 10 €/año |
+
+**Sin `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` configuradas, no pasa nada raro**: la app entera funciona en modo "sin registro" para todo el mundo, sin botones de sesión ni errores.
+
+Configurar Clerk:
+
+1. Crea una cuenta gratuita en [clerk.com](https://clerk.com) y una nueva aplicación.
+2. Copia la **Publishable key** y la **Secret key** desde el dashboard.
+3. Añádelas como `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` y `CLERK_SECRET_KEY`.
+
+**Marcar a un usuario como Pro** (no hay pasarela de pago automática integrada; es un proceso manual a propósito, tal y como se pidió):
+
+1. Cobra los 10 €/año por el medio que prefieras (Stripe Payment Link, transferencia, etc. — fuera del alcance de este proyecto).
+2. En el dashboard de Clerk → **Users** → selecciona al usuario.
+3. En **Metadata** → **Public metadata**, añade `{"plan": "pro"}` → guarda.
+4. La próxima comprobación de ese usuario ya no tendrá límite diario.
+
+**Encontrar tu propio ID de usuario** (para poder configurarte como administrador, ver más abajo): dashboard de Clerk → Users → tu usuario → el "User ID" empieza por `user_`.
+
+## Protección anti-bots (Turnstile)
+
+El formulario admite [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), gratuito e ilimitado. Sin configurarlo, el formulario funciona igual, simplemente sin esta capa de protección.
+
+1. Entra en el [dashboard de Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) y crea un sitio.
+2. Copia la **Site Key** y la **Secret Key**.
+3. Añádelas como `NEXT_PUBLIC_TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY`.
+
+La verificación se hace en el servidor (`lib/turnstile.ts`, llamando a la API `siteverify` de Cloudflare) antes de procesar cualquier comprobación.
+
+## Panel de observabilidad
+
+En `/panel` hay una tabla con las últimas comprobaciones procesadas: cuántos candidatos se encontraron por fuente, cuántos se leyeron a texto completo, qué resultado dio cada una, si Turnstile verificó la petición, etc. **Nunca incluye el texto analizado** — solo metadatos, coherente con la promesa de no almacenar el texto de nadie.
+
+Acceso:
+
+- **Con Clerk configurado**: inicia sesión con una cuenta cuyo ID de Clerk esté en `ADMIN_USER_IDS` (separa varios IDs con comas).
+- **Sin Clerk**: define `ADMIN_PANEL_TOKEN` y entra a `/panel?token=TU_TOKEN`. Si no defines esta variable, el panel queda inaccesible por defecto.
+
+Persistencia de los logs: con Upstash Redis configurado, se guardan hasta 200 entradas de forma persistente entre invocaciones serverless. Sin Redis, se guardan solo en memoria del proceso (útil en desarrollo local; en Vercel sin Redis el panel mostrará únicamente lo ocurrido en la instancia que sigue "caliente").
+
 ## Estructura del proyecto
 
 ```
 app/
   page.tsx                 → interfaz principal (textarea + resultados)
   como-funciona/page.tsx   → página explicativa del enfoque técnico
+  acerca-de/page.tsx       → qué es, planes de uso y stack tecnológico
+  panel/page.tsx           → panel de observabilidad (solo administradores)
   api/check/route.ts       → endpoint que orquesta todo el pipeline
+  api/logs/route.ts        → endpoint de logs para el panel (protegido)
+middleware.ts              → activa Clerk solo si está configurado
 lib/
   preprocess.ts            → normalización, oraciones, tokenización, n-gramas
   winnowing.ts             → fingerprinting (coincidencias exactas/casi exactas)
@@ -153,24 +216,33 @@ lib/
   scoring.ts               → combina las tres capas en un informe final
   aiDetection.ts           → detección de contenido IA (HF + heurísticas)
   cache.ts                 → caché (Upstash Redis o memoria)
-  rateLimit.ts             → rate limiting por IP (Upstash o memoria)
+  rateLimit.ts             → rate limiting anti-abuso por IP (Upstash o memoria)
+  plans.ts                 → definición de los 3 planes de uso
+  quota.ts                 → resuelve el plan del visitante y su cuota diaria
+  clerk-config.ts          → detecta si Clerk está configurado
+  admin.ts                 → control de acceso al panel de observabilidad
+  turnstile.ts             → verificación server-side de Cloudflare Turnstile
+  log.ts                   → log de observabilidad (sin texto de usuario)
   search/
-    duckduckgo.ts           semanticScholar.ts   openAlex.ts
-    crossref.ts              arxiv.ts             wikipedia.ts
+    duckduckgo.ts    serper.ts        googleCse.ts
+    semanticScholar.ts   openAlex.ts   crossref.ts
+    arxiv.ts             wikipedia.ts  pageFetch.ts
     index.ts                → orquestador (Promise.allSettled + caché)
 components/
   ui/                      → primitivas de interfaz (estilo shadcn/ui)
+  site-header.tsx, site-footer.tsx, providers.tsx, auth-controls.tsx
   score-cards.tsx, source-list.tsx, highlighted-text.tsx, theme-toggle.tsx
+  turnstile-widget.tsx, panel-dashboard.tsx
 ```
 
 ## Roadmap
 
-- [ ] **Autenticación con Clerk** — cuentas de usuario, historial de comprobaciones y planes con límites distintos.
+- [ ] **Pago automático del plan Pro** — integración con Stripe (Payment Link o Checkout) para que marcar a un usuario como "pro" sea automático al pagar, en vez del proceso manual actual descrito en [Planes de usuario y Clerk](#planes-de-usuario-y-clerk).
 - [ ] Subida de archivos (`.docx`, `.pdf`) además de texto pegado.
 - [ ] Comprobación a partir de una URL.
-- [ ] Integrar proveedores de búsqueda adicionales (Tavily, Google CSE) para diversificar aún más la cobertura web más allá de Serper y DuckDuckGo.
+- [ ] Integrar proveedores de búsqueda adicionales (Tavily) para diversificar aún más la cobertura web más allá de Serper, Google CSE y DuckDuckGo.
 - [ ] Exportar el informe en PDF.
-- [ ] Panel de administración con estadísticas de uso agregadas (sin datos personales).
+- [ ] Filtros y paginación en el panel de observabilidad (por plan, por rango de fechas).
 - [ ] Ajuste fino de los umbrales de clasificación (exacto/parcial/parafraseado) con un corpus de validación en español.
 
 ## Límites conocidos

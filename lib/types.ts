@@ -37,6 +37,7 @@ export interface SourceCandidate {
 export type SourceProvider =
   | "duckduckgo"
   | "serper"
+  | "google_cse"
   | "semantic_scholar"
   | "openalex"
   | "crossref"
@@ -101,4 +102,5 @@ export interface PlagiarismReport {
 export interface CheckRequestBody {
   text: string;
   excludedSourceIds?: string[];
+  turnstileToken?: string;
 }

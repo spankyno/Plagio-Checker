@@ -2,6 +2,7 @@ import type { SourceCandidate, SourceProvider } from "../types";
 import { getCached, setCached } from "../cache";
 import { searchDuckDuckGo } from "./duckduckgo";
 import { searchSerper } from "./serper";
+import { searchGoogleCse } from "./googleCse";
 import { searchSemanticScholar } from "./semanticScholar";
 import { searchOpenAlex } from "./openAlex";
 import { searchCrossref } from "./crossref";
@@ -13,6 +14,7 @@ export type ProviderFn = (query: string) => Promise<SourceCandidate[]>;
 export const PROVIDERS: Record<SourceProvider, ProviderFn> = {
   duckduckgo: searchDuckDuckGo,
   serper: searchSerper,
+  google_cse: searchGoogleCse,
   semantic_scholar: searchSemanticScholar,
   openalex: searchOpenAlex,
   crossref: searchCrossref,
@@ -21,11 +23,18 @@ export const PROVIDERS: Record<SourceProvider, ProviderFn> = {
 };
 
 /**
- * Serper.dev requiere API key; si no está configurada, se excluye del
- * conjunto de proveedores activos en vez de fallar en cada consulta.
+ * Serper y Google CSE requieren credenciales; si no están configuradas, se
+ * excluyen del conjunto de proveedores activos en vez de fallar en cada
+ * consulta.
  */
 function activeProviders(requested: SourceProvider[]): SourceProvider[] {
-  return requested.filter((p) => p !== "serper" || Boolean(process.env.SERPER_API_KEY));
+  return requested.filter((p) => {
+    if (p === "serper") return Boolean(process.env.SERPER_API_KEY);
+    if (p === "google_cse") {
+      return Boolean(process.env.GOOGLE_CSE_API_KEY && process.env.GOOGLE_CSE_ENGINE_ID);
+    }
+    return true;
+  });
 }
 
 export interface AggregatedSearchResult {
