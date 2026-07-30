@@ -72,7 +72,7 @@ export default function ComoFuncionaPage() {
             <StepCard
               n="06"
               title="Descarga del texto completo de la página"
-              description="Los buscadores solo devuelven un fragmento ('snippet') de 1-2 frases: es insuficiente para detectar plagio real. Por eso, para los candidatos más prometedores, se descarga y limpia el contenido completo de la página antes de compararla, y se cachea 24h por URL para no volver a descargarla en comprobaciones futuras."
+              description="Los buscadores solo devuelven un fragmento ('snippet') de 1-2 frases: es insuficiente para detectar plagio real. Por eso, para los candidatos más prometedores, se descarga y limpia el contenido completo de la página antes de compararla, y se cachea 24h por URL para no volver a descargarla en comprobaciones futuras. Al limpiar el HTML se insertan espacios explícitos entre párrafos, títulos y celdas de tabla: sin esto, extraer texto de HTML minificado (sin saltos de línea entre etiquetas, como generan casi todos los sitios reales) fusiona palabras de bloques distintos en una sola ('párrafo unoEl siguiente párrafo'), lo que rompía la comparación por completo."
             />
             <StepCard
               n="07"

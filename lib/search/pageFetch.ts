@@ -65,8 +65,16 @@ function extractMainText(html: string): string {
   const $ = cheerio.load(html);
   $("script, style, noscript, nav, header, footer, form, iframe, svg, aside").remove();
 
-  // Preferimos <article> o <main> si existen (contenido real de la página),
-  // y si no, el body completo ya limpiado de ruido de navegación.
+  // cheerio/`.text()` concatena el contenido de etiquetas de bloque SIN
+  // insertar espacio en el límite (p. ej. "<p>A</p><p>B</p>" → "AB"). En
+  // HTML real (casi siempre minificado, sin saltos de línea entre
+  // etiquetas) esto fusiona palabras de párrafos/títulos distintos y
+  // corrompe por completo la tokenización posterior. Insertamos un espacio
+  // explícito al final de cada elemento de bloque antes de extraer el texto.
+  $(
+    "p, div, li, tr, td, th, h1, h2, h3, h4, h5, h6, br, blockquote, section, article, ul, ol, table"
+  ).append(" ");
+
   const container = $("article").length
     ? $("article")
     : $("main").length

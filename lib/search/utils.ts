@@ -26,10 +26,11 @@ export async function fetchWithTimeout(
 
 export function stripHtml(input: string): string {
   return input
-    .replace(/<[^>]*>/g, "")
+    .replace(/<[^>]*>/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, "&")
     .replace(/&#039;/g, "'")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
