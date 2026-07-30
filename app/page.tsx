@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { ScoreCards } from "@/components/score-cards";
 import { HighlightedText } from "@/components/highlighted-text";
 import { SourceList } from "@/components/source-list";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import type { PlagiarismReport } from "@/lib/types";
 
 const MAX_WORDS = 5000;
@@ -22,10 +22,18 @@ interface AvailableSource {
   provider: string;
 }
 
+interface QuotaInfo {
+  plan: "anonimo" | "registrado" | "pro";
+  planLabel: string;
+  remaining: number | null;
+  limit: number | null;
+}
+
 interface ApiResponse {
   report: PlagiarismReport;
   availableSources: AvailableSource[];
   rateLimit: { remaining: number; limit: number };
+  quota: QuotaInfo;
 }
 
 type Status = "idle" | "loading" | "error" | "done";
@@ -37,6 +45,8 @@ export default function HomePage() {
   const [data, setData] = useState<ApiResponse | null>(null);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [recalculating, setRecalculating] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [quotaExceeded, setQuotaExceeded] = useState<{ plan: string } | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const wordCount = useMemo(
@@ -50,6 +60,7 @@ export default function HomePage() {
 
   async function runCheck(excluded: string[] = []) {
     setError(null);
+    setQuotaExceeded(null);
     if (excluded.length === 0) {
       setStatus("loading");
       setData(null);
@@ -61,12 +72,19 @@ export default function HomePage() {
       const res = await fetch("/api/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, excludedSourceIds: excluded }),
+        body: JSON.stringify({
+          text,
+          excludedSourceIds: excluded,
+          turnstileToken: turnstileToken ?? undefined,
+        }),
       });
       const json = await res.json();
 
       if (!res.ok) {
         setError(json.error ?? "Ha ocurrido un error inesperado.");
+        if (res.status === 429 && json.quota) {
+          setQuotaExceeded({ plan: json.quota.plan });
+        }
         setStatus("error");
         return;
       }
@@ -101,26 +119,7 @@ export default function HomePage() {
   }, [data]);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border">
-        <div className="mx-auto max-w-5xl px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <ScanSearch className="h-5 w-5" />
-            <span className="font-display text-lg font-medium tracking-tight">
-              Plagio Checker
-            </span>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Link href="/como-funciona">
-              <Button variant="ghost" size="sm">
-                Cómo funciona
-              </Button>
-            </Link>
-            <ThemeToggle />
-          </nav>
-        </div>
-      </header>
-
+    <>
       <main className="flex-1">
         <section className="mx-auto max-w-5xl px-6 pt-14 pb-8">
           <p className="font-mono-data text-xs uppercase tracking-[0.2em] text-muted mb-3">
@@ -160,25 +159,28 @@ export default function HomePage() {
                   )}
                   {tooLong && <span className="text-accent-plagio ml-2">(demasiado largo)</span>}
                 </div>
-                <Button
-                  onClick={() => {
-                    setExcludedIds(new Set());
-                    runCheck();
-                  }}
-                  disabled={!canSubmit}
-                >
-                  {status === "loading" ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Analizando…
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-4 w-4" />
-                      Comprobar plagio y IA
-                    </>
-                  )}
-                </Button>
+                <div className="flex items-center gap-3">
+                  <TurnstileWidget onToken={setTurnstileToken} />
+                  <Button
+                    onClick={() => {
+                      setExcludedIds(new Set());
+                      runCheck();
+                    }}
+                    disabled={!canSubmit}
+                  >
+                    {status === "loading" ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Analizando…
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-4 w-4" />
+                        Comprobar plagio y IA
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -186,6 +188,20 @@ export default function HomePage() {
           {error && (
             <div className="mt-4 rounded-md border border-accent-plagio bg-accent-plagio-bg text-accent-plagio px-4 py-3 text-sm animate-rise">
               {error}
+              {quotaExceeded && (
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {quotaExceeded.plan === "anonimo" && (
+                    <Link href="/acerca-de" className="underline hover:no-underline">
+                      Ver planes y crear una cuenta gratuita
+                    </Link>
+                  )}
+                  {quotaExceeded.plan === "registrado" && (
+                    <Link href="/acerca-de" className="underline hover:no-underline">
+                      Ver cómo pasarte a Pro
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -212,6 +228,12 @@ export default function HomePage() {
                 <span>{data.report.stats.candidatesWithFullText} con texto completo analizado</span>
                 <span>·</span>
                 <span>{data.report.stats.processingTimeMs} ms de análisis</span>
+                <span>·</span>
+                <span>
+                  Plan {data.quota.planLabel}
+                  {data.quota.limit !== null &&
+                    ` · ${data.quota.remaining} de ${data.quota.limit} comprobaciones restantes hoy`}
+                </span>
                 {data.report.stats.sourcesFailed.length > 0 && (
                   <>
                     <span>·</span>
@@ -289,14 +311,7 @@ export default function HomePage() {
           )}
         </section>
       </main>
-
-      <footer className="border-t border-border">
-        <div className="mx-auto max-w-5xl px-6 py-6 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-2">
-          <span>Plagio Checker — proyecto 100% gratuito, sin registro.</span>
-          <span>No almacenamos el texto analizado de forma permanente.</span>
-        </div>
-      </footer>
-    </div>
+    </>
   );
 }
 

@@ -1,7 +1,3 @@
-import Link from "next/link";
-import { ArrowLeft, ScanSearch } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export const metadata = {
@@ -10,29 +6,10 @@ export const metadata = {
 
 export default function ComoFuncionaPage() {
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border">
-        <div className="mx-auto max-w-3xl px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <ScanSearch className="h-5 w-5" />
-            <span className="font-display text-lg font-medium tracking-tight">Plagio Checker</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Link href="/">
-              <Button variant="ghost" size="sm">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Volver
-              </Button>
-            </Link>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1">
-        <section className="mx-auto max-w-3xl px-6 pt-14 pb-16">
-          <p className="font-mono-data text-xs uppercase tracking-[0.2em] text-muted mb-3">
-            Transparencia del sistema
+    <main className="flex-1">
+      <section className="mx-auto max-w-3xl px-6 pt-14 pb-16">
+        <p className="font-mono-data text-xs uppercase tracking-[0.2em] text-muted mb-3">
+          Transparencia del sistema
           </p>
           <h1 className="font-display text-4xl font-medium leading-tight mb-6">
             Cómo funciona Plagio Checker
@@ -121,8 +98,7 @@ export default function ComoFuncionaPage() {
             la mayoría de los casos.
           </p>
         </section>
-      </main>
-    </div>
+    </main>
   );
 }
 

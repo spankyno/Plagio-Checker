@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Newsreader, Public_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import { Providers } from "@/components/providers";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
+import { isClerkConfigured } from "@/lib/clerk-config";
 
 const newsreader = Newsreader({
   variable: "--font-newsreader",
@@ -50,7 +54,13 @@ export default function RootLayout({
       <body
         className={`${newsreader.variable} ${publicSans.variable} ${plexMono.variable} font-sans antialiased`}
       >
-        {children}
+        <Providers clerkConfigured={isClerkConfigured}>
+          <div className="min-h-screen flex flex-col">
+            <SiteHeader />
+            <div className="flex-1 flex flex-col">{children}</div>
+            <SiteFooter />
+          </div>
+        </Providers>
       </body>
     </html>
   );

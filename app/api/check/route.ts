@@ -5,6 +5,10 @@ import { selectSearchQueries, buildPlagiarismReport, quickRelevanceScore } from 
 import { searchAllSources } from "@/lib/search";
 import { fetchPageText } from "@/lib/search/pageFetch";
 import { getCached, setCached } from "@/lib/cache";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { checkAndConsumeQuota } from "@/lib/quota";
+import { PLAN_LABELS } from "@/lib/plans";
+import { recordCheckLog, buildLogEntryFromReport, hashIdentifier } from "@/lib/log";
 import type { CheckRequestBody, SourceCandidate } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -19,8 +23,10 @@ const MAX_FULL_TEXT_FETCHES = 12;
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
-  const rate = await checkRateLimit(`check:${ip}`);
 
+  // 1) Rate limiting genérico por IP (protección anti-abuso, independiente
+  //    del plan del usuario).
+  const rate = await checkRateLimit(`check:${ip}`);
   if (!rate.success) {
     return NextResponse.json(
       {
@@ -39,6 +45,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cuerpo de la petición inválido." }, { status: 400 });
   }
 
+  // 2) Anti-bots (Cloudflare Turnstile). Si no está configurado, se omite.
+  const turnstileResult = await verifyTurnstile(body.turnstileToken, ip);
+  if (turnstileResult === "fallido") {
+    return NextResponse.json(
+      { error: "No se ha podido verificar que no eres un robot. Recarga la página e inténtalo de nuevo." },
+      { status: 403 }
+    );
+  }
+
   const text = normalizeText(body.text ?? "");
   const wordCount = countWords(text);
 
@@ -53,6 +68,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: `El texto supera el límite de ${MAX_WORDS} palabras.` },
       { status: 400 }
+    );
+  }
+
+  // 3) Cuota diaria según plan (sin registro / registrado / pro).
+  const quota = await checkAndConsumeQuota(ip);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          quota.plan === "anonimo"
+            ? "Has agotado tu comprobación gratuita de hoy. Crea una cuenta gratuita para tener hasta 3 al día, o hazte Pro para no tener límite."
+            : "Has agotado tus comprobaciones de hoy para tu plan. Hazte Pro para no tener límite.",
+        quota,
+      },
+      { status: 429 }
     );
   }
 
@@ -93,10 +123,25 @@ export async function POST(req: NextRequest) {
     failed as never
   );
 
+  // 4) Log de observabilidad (sin texto del usuario), para el panel.
+  await recordCheckLog(
+    buildLogEntryFromReport(report, {
+      plan: quota.plan,
+      turnstile: turnstileResult,
+      identifierHash: hashIdentifier(quota.identifier),
+    })
+  );
+
   return NextResponse.json({
     report,
     availableSources: candidates.map((c) => ({ id: c.id, title: c.title, provider: c.provider })),
     rateLimit: { remaining: rate.remaining, limit: rate.limit },
+    quota: {
+      plan: quota.plan,
+      planLabel: PLAN_LABELS[quota.plan],
+      remaining: quota.remaining,
+      limit: quota.limit,
+    },
   });
 }
 
