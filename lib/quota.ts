@@ -55,8 +55,7 @@ function todayKey(): string {
  * consume una unidad de su cuota. Debe llamarse solo después de validar la
  * petición (para no gastar cuota en peticiones inválidas).
  */
-export async function checkAndConsumeQuota(ip: string): Promise<QuotaStatus> {
-  const { plan, identifier } = await resolvePlan(ip);
+export async function consumeQuotaFor(plan: PlanId, identifier: string): Promise<QuotaStatus> {
   const limit = PLAN_LIMITS[plan];
 
   if (limit === null) {
@@ -83,4 +82,10 @@ export async function checkAndConsumeQuota(ip: string): Promise<QuotaStatus> {
     allowed: true,
     identifier,
   };
+}
+
+/** Atajo cuando no se necesita reutilizar el plan ya resuelto por separado. */
+export async function checkAndConsumeQuota(ip: string): Promise<QuotaStatus> {
+  const { plan, identifier } = await resolvePlan(ip);
+  return consumeQuotaFor(plan, identifier);
 }
