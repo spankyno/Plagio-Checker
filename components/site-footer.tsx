@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AUTHOR_NAME, BLOG_URL, AITOR_HUB_URL, CONTACT_URL } from "@/lib/seo";
 
 const YEAR = 2026;
 
@@ -11,7 +12,7 @@ export function SiteFooter() {
             Acerca de
           </Link>
           <a
-            href="https://aitor-blog-contacto.vercel.app/"
+            href={CONTACT_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline text-foreground"
@@ -19,7 +20,7 @@ export function SiteFooter() {
             Contacto
           </a>
           <a
-            href="https://aitorsanchez.pages.dev/"
+            href={BLOG_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline text-foreground"
@@ -27,7 +28,7 @@ export function SiteFooter() {
             Blog
           </a>
           <a
-            href="https://aitorhub.vercel.app/"
+            href={AITOR_HUB_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline text-foreground"
@@ -36,7 +37,7 @@ export function SiteFooter() {
           </a>
         </div>
         <p className="text-xs text-muted-2">
-          Copyright: Aitor Sánchez Gutiérrez © {YEAR} — Reservados todos los derechos
+          Copyright: {AUTHOR_NAME} © {YEAR} — Reservados todos los derechos
         </p>
       </div>
     </footer>
