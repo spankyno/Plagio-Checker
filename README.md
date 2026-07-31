@@ -4,7 +4,7 @@ Detección de plagio + detección de contenido generado por IA, **100% gratuita*
 
 Combina algoritmos clásicos de similitud de texto (Winnowing, MinHash + LSH, TF-IDF + coseno) con búsqueda paralela en fuentes públicas (DuckDuckGo, Semantic Scholar, OpenAlex, Crossref, arXiv, Wikipedia) y un detector de contenido de IA basado en un modelo open-source gratuito + heurísticas.
 
-> Ve a **"Cómo funciona"** dentro de la propia app para una explicación detallada, paso a paso, de cada algoritmo.
+> Ve a **"Acerca de"** dentro de la propia app (sección "Cómo funciona por dentro") para una explicación detallada, paso a paso, de cada algoritmo.
 
 ## Índice
 
@@ -202,8 +202,7 @@ Persistencia de los logs: con Upstash Redis configurado, se guardan hasta 200 en
 ```
 app/
   page.tsx                 → interfaz principal (textarea + resultados)
-  como-funciona/page.tsx   → página explicativa del enfoque técnico
-  acerca-de/page.tsx       → qué es, planes de uso y stack tecnológico
+  acerca-de/page.tsx       → qué es, planes de uso, cómo funciona y stack
   panel/page.tsx           → panel de observabilidad (solo administradores)
   api/check/route.ts       → endpoint que orquesta todo el pipeline
   api/logs/route.ts        → endpoint de logs para el panel (protegido)
