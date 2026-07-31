@@ -39,8 +39,8 @@ Usuario pega texto
 ┌────────────────────────────────────────────────────────┐
 │  Búsqueda paralela (Promise.allSettled + caché 24h)      │
 │  Serper (si hay clave) · Google CSE (si hay clave) ·     │
-│  DuckDuckGo · Semantic Scholar · OpenAlex · Crossref ·   │
-│  arXiv · Wikipedia                                       │
+│  Tavily (si hay clave) · DuckDuckGo · Semantic Scholar · │
+│  OpenAlex · Crossref · arXiv · Wikipedia                 │
 └──────────────────────┬───────────────────────────────────┘
                         │
                         ▼
@@ -110,6 +110,7 @@ Todas son opcionales. Ver [`.env.example`](./.env.example) para la lista complet
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Protección anti-bots en el formulario | Sin protección anti-bots |
 | `SERPER_API_KEY` | Búsqueda web general fiable (resultados de Google vía API) | Solo se usa DuckDuckGo (scraping), menos fiable en producción |
 | `GOOGLE_CSE_API_KEY` / `GOOGLE_CSE_ENGINE_ID` | Segunda fuente de búsqueda web (Google Programmable Search) | No se consulta esta fuente |
+| `TAVILY_API_KEY` | Tercera fuente de búsqueda web general | No se consulta esta fuente |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Caché de búsquedas/páginas + rate limiting + cuotas distribuidas | Caché, rate limiting y cuotas en memoria (por instancia) |
 | `HF_API_TOKEN` | Autenticarse en Hugging Face Inference API | Se usa el rate limit anónimo de HF (más lento) |
 | `HF_AI_DETECTOR_MODEL` | Cambiar el modelo de detección de IA | Se usa `Hello-SimpleAI/chatgpt-detector-roberta` |
@@ -145,9 +146,18 @@ Sin esta clave, la única fuente de "web general" es DuckDuckGo vía scraping HT
 1. Solicita una clave gratuita en [semanticscholar.org/product/api](https://www.semanticscholar.org/product/api#api-key).
 2. Añádela como `SEMANTIC_SCHOLAR_API_KEY`.
 
-### Tavily / Google CSE (futuro, no integrados todavía)
+### Tavily (opcional)
 
-El archivo `.env.example` reserva variables (`GOOGLE_CSE_API_KEY`, `TAVILY_API_KEY`) para el día que se quiera diversificar aún más la cobertura de búsqueda web más allá de Serper y DuckDuckGo. Añadir un nuevo proveedor es tan sencillo como crear un archivo en `lib/search/` siguiendo el patrón de los existentes (por ejemplo `serper.ts`) y registrarlo en `lib/search/index.ts`.
+1. Regístrate gratis en [tavily.com](https://tavily.com) (incluye créditos de regalo).
+2. Copia tu API key desde el panel.
+3. Añádela como `TAVILY_API_KEY`.
+
+### Google Programmable Search (opcional)
+
+1. Crea una API key en [Google Cloud Console](https://console.cloud.google.com/apis/credentials) (habilita la "Custom Search API").
+2. Crea un motor de búsqueda en [programmablesearchengine.google.com](https://programmablesearchengine.google.com/), configurado para buscar "en toda la web".
+3. Añade la API key como `GOOGLE_CSE_API_KEY` y el ID del motor (aparece como "Search engine ID") como `GOOGLE_CSE_ENGINE_ID`.
+4. Free tier: 100 consultas/día.
 
 ## Planes de usuario y Clerk
 
@@ -239,7 +249,6 @@ components/
 - [ ] **Pago automático del plan Pro** — integración con Stripe (Payment Link o Checkout) para que marcar a un usuario como "pro" sea automático al pagar, en vez del proceso manual actual descrito en [Planes de usuario y Clerk](#planes-de-usuario-y-clerk).
 - [ ] Subida de archivos (`.docx`, `.pdf`) además de texto pegado.
 - [ ] Comprobación a partir de una URL.
-- [ ] Integrar proveedores de búsqueda adicionales (Tavily) para diversificar aún más la cobertura web más allá de Serper, Google CSE y DuckDuckGo.
 - [ ] Exportar el informe en PDF.
 - [ ] Filtros y paginación en el panel de observabilidad (por plan, por rango de fechas).
 - [ ] Ajuste fino de los umbrales de clasificación (exacto/parcial/parafraseado) con un corpus de validación en español.
