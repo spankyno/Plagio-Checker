@@ -16,6 +16,7 @@ Combina algoritmos clásicos de similitud de texto (Winnowing, MinHash + LSH, TF
 - [Planes de usuario y Clerk](#planes-de-usuario-y-clerk)
 - [Protección anti-bots (Turnstile)](#protección-anti-bots-turnstile)
 - [Panel de observabilidad](#panel-de-observabilidad)
+- [SEO](#seo)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Roadmap](#roadmap)
 - [Límites conocidos](#límites-conocidos)
@@ -216,8 +217,10 @@ app/
   panel/page.tsx           → panel de observabilidad (solo administradores)
   api/check/route.ts       → endpoint que orquesta todo el pipeline
   api/logs/route.ts        → endpoint de logs para el panel (protegido)
+  robots.ts, sitemap.ts, manifest.ts → SEO técnico (ver sección SEO)
 middleware.ts              → activa Clerk solo si está configurado
 lib/
+  seo.ts                   → constantes SEO centralizadas (URL, autor, etc.)
   preprocess.ts            → normalización, oraciones, tokenización, n-gramas
   winnowing.ts             → fingerprinting (coincidencias exactas/casi exactas)
   minhash.ts               → MinHash + LSH (similitud aproximada)
@@ -240,9 +243,26 @@ lib/
 components/
   ui/                      → primitivas de interfaz (estilo shadcn/ui)
   site-header.tsx, site-footer.tsx, providers.tsx, auth-controls.tsx
+  structured-data.tsx      → JSON-LD (schema.org) para SEO
   score-cards.tsx, source-list.tsx, highlighted-text.tsx, theme-toggle.tsx
-  turnstile-widget.tsx, panel-dashboard.tsx
+  turnstile-widget.tsx, turnstile-gate.tsx, panel-dashboard.tsx, home-client.tsx
 ```
+
+## SEO
+
+Todo el SEO on-page vive centralizado en `lib/seo.ts` (URL del sitio, título, descripción, autor, enlaces relacionados) para no repetir strings entre `layout.tsx`, `robots.ts`, `sitemap.ts`, `manifest.ts` y los datos estructurados.
+
+Incluye:
+- **Metadatos completos** en `app/layout.tsx`: título descriptivo con plantilla por página (`%s · Plagio Checker`), meta description, `keywords`, autor (`Aitor Sánchez Gutiérrez`), canonical, y verificación de Google Search Console.
+- **Open Graph + Twitter Cards** (`components/structured-data.tsx` cubre JSON-LD; las etiquetas OG/Twitter están en `layout.tsx`), usando `public/og-image.png`.
+- **Favicon** desde `public/favicon.png`.
+- **JSON-LD** (`components/structured-data.tsx`): esquema `WebApplication` con autor, los tres planes como `Offer`, y `sameAs`/`contactPoint` enlazando al blog, Aitor Hub y la página de contacto.
+- **`robots.txt`** (`app/robots.ts`): permite indexar todo salvo `/api/` y `/panel`.
+- **`sitemap.xml`** (`app/sitemap.ts`): solo páginas públicas (`/` y `/acerca-de`).
+- **`manifest.webmanifest`** (`app/manifest.ts`): metadatos básicos de PWA.
+- `/panel` lleva `robots: { index: false, follow: false }` explícito además de estar bloqueado en `robots.txt` (doble barrera).
+
+**Importante**: `public/og-image.png` (1200×630 recomendado) y `public/favicon.png` deben existir en el repositorio para que las miniaturas y el icono se muestren correctamente — este proyecto no los incluye por defecto, añádelos tú.
 
 ## Roadmap
 
