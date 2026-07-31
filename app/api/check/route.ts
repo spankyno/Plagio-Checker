@@ -5,8 +5,8 @@ import { selectSearchQueries, buildPlagiarismReport, quickRelevanceScore } from 
 import { searchAllSources } from "@/lib/search";
 import { fetchPageText } from "@/lib/search/pageFetch";
 import { getCached, setCached } from "@/lib/cache";
-import { verifyTurnstile } from "@/lib/turnstile";
-import { checkAndConsumeQuota } from "@/lib/quota";
+import { verifyTurnstile, type TurnstileResult } from "@/lib/turnstile";
+import { resolvePlan, consumeQuotaFor } from "@/lib/quota";
 import { PLAN_LABELS } from "@/lib/plans";
 import { recordCheckLog, buildLogEntryFromReport, hashIdentifier } from "@/lib/log";
 import type { CheckRequestBody, SourceCandidate } from "@/lib/types";
@@ -45,13 +45,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cuerpo de la petición inválido." }, { status: 400 });
   }
 
-  // 2) Anti-bots (Cloudflare Turnstile). Si no está configurado, se omite.
-  const turnstileResult = await verifyTurnstile(body.turnstileToken, ip);
-  if (turnstileResult === "fallido") {
-    return NextResponse.json(
-      { error: "No se ha podido verificar que no eres un robot. Recarga la página e inténtalo de nuevo." },
-      { status: 403 }
-    );
+  // 2) Resolver el plan del visitante (usa la sesión de Clerk si existe).
+  //    Se hace antes de Turnstile para poder omitir el captcha a quien ya
+  //    tiene una cuenta: con sesión iniciada hay identidad y cuota propia,
+  //    así que el captcha deja de aportar protección adicional.
+  const { plan: resolvedPlan, identifier } = await resolvePlan(ip);
+  const isAuthenticated = resolvedPlan !== "anonimo";
+
+  let turnstileResult: TurnstileResult = "no-configurado";
+  if (!isAuthenticated) {
+    turnstileResult = await verifyTurnstile(body.turnstileToken, ip);
+    if (turnstileResult === "fallido") {
+      return NextResponse.json(
+        {
+          error:
+            "No se ha podido verificar que no eres un robot. Recarga la página e inténtalo de nuevo.",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const text = normalizeText(body.text ?? "");
@@ -72,7 +84,7 @@ export async function POST(req: NextRequest) {
   }
 
   // 3) Cuota diaria según plan (sin registro / registrado / pro).
-  const quota = await checkAndConsumeQuota(ip);
+  const quota = await consumeQuotaFor(resolvedPlan, identifier);
   if (!quota.allowed) {
     return NextResponse.json(
       {
