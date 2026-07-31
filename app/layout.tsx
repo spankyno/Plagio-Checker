@@ -4,7 +4,18 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { StructuredData } from "@/components/structured-data";
 import { isClerkConfigured } from "@/lib/clerk-config";
+import {
+  SITE_URL,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  AUTHOR_NAME,
+  AUTHOR_URL,
+  GOOGLE_SITE_VERIFICATION,
+} from "@/lib/seo";
 
 const newsreader = Newsreader({
   variable: "--font-newsreader",
@@ -26,9 +37,49 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Plagio Checker — Detección de plagio y contenido IA",
-  description:
-    "Comprueba la originalidad de un texto: detección de plagio literal, parcial y parafraseado, más probabilidad de contenido generado por IA. Gratuito y anónimo.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  authors: [{ name: AUTHOR_NAME, url: AUTHOR_URL }],
+  creator: AUTHOR_NAME,
+  publisher: AUTHOR_NAME,
+  alternates: {
+    canonical: SITE_URL,
+  },
+  verification: {
+    google: GOOGLE_SITE_VERIFICATION,
+  },
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
+  openGraph: {
+    type: "website",
+    locale: "es_ES",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: SITE_NAME,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ["/og-image.png"],
+  },
 };
 
 const themeInitScript = `
@@ -50,6 +101,7 @@ export default function RootLayout({
     <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <StructuredData />
       </head>
       <body
         className={`${newsreader.variable} ${publicSans.variable} ${plexMono.variable} font-sans antialiased`}

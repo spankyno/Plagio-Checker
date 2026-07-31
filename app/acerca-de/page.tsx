@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import {
@@ -9,9 +10,23 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
+import { SITE_URL } from "@/lib/seo";
 
-export const metadata = {
-  title: "Acerca de — Plagio Checker",
+const PAGE_TITLE = "Acerca de: planes de uso y cómo funciona";
+const PAGE_DESCRIPTION =
+  "Qué es Plagio Checker, sus planes de uso (gratis y Pro), y el detalle técnico de cómo detecta plagio y contenido generado por IA.";
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: {
+    canonical: `${SITE_URL}/acerca-de`,
+  },
+  openGraph: {
+    title: PAGE_TITLE,
+    description: PAGE_DESCRIPTION,
+    url: `${SITE_URL}/acerca-de`,
+  },
 };
 
 export default function AcercaDePage() {

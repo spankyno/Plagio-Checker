@@ -2,9 +2,11 @@ import { isAdminRequest } from "@/lib/admin";
 import { isClerkConfigured } from "@/lib/clerk-config";
 import { PanelDashboard } from "@/components/panel-dashboard";
 import { ShieldAlert } from "lucide-react";
+import type { Metadata } from "next";
 
-export const metadata = {
-  title: "Panel de observabilidad — Plagio Checker",
+export const metadata: Metadata = {
+  title: "Panel de observabilidad",
+  robots: { index: false, follow: false },
 };
 
 export default async function PanelPage({
