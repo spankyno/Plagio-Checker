@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Newsreader, Public_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -113,6 +114,14 @@ export default function RootLayout({
             <SiteFooter />
           </div>
         </Providers>
+
+        {/* Script de Aitor's Analytics Next js*/}
+        <Script
+          src="https://aitors-hub-dashboard.asanchezgu.workers.dev/tracker.js"
+          data-app="plagio-checker"
+          data-key="ak_9ae16782f6c34cfdb961f70c8328dbc5"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
