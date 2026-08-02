@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { Newsreader, Public_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { StructuredData } from "@/components/structured-data";
+import { AnalyticsLoader } from "@/components/analytics-loader";
+import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { isClerkConfigured } from "@/lib/clerk-config";
 import {
   SITE_URL,
@@ -115,13 +116,8 @@ export default function RootLayout({
           </div>
         </Providers>
 
-        {/* Script de Aitor's Analytics Next js*/}
-        <Script
-          src="https://aitors-hub-dashboard.asanchezgu.workers.dev/tracker.js"
-          data-app="plagio-checker"
-          data-key="ak_9ae16782f6c34cfdb961f70c8328dbc5"
-          strategy="afterInteractive"
-        />
+        <CookieConsentBanner />
+        <AnalyticsLoader />
       </body>
     </html>
   );

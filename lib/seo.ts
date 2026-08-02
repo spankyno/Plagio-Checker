@@ -25,3 +25,5 @@ export const AITOR_HUB_URL = "https://aitorhub.vercel.app";
 export const CONTACT_URL = "https://aitorsanchez.pages.dev/contacto";
 
 export const GOOGLE_SITE_VERIFICATION = "MEiDmnJOvnWITHUi0HCLxuoulOEm0oTM4fwQMugxoyY";
+
+export const LEGAL_LAST_UPDATED = "2 de agosto de 2026";

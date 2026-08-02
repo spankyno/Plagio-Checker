@@ -17,6 +17,7 @@ Combina algoritmos clásicos de similitud de texto (Winnowing, MinHash + LSH, TF
 - [Protección anti-bots (Turnstile)](#protección-anti-bots-turnstile)
 - [Panel de observabilidad](#panel-de-observabilidad)
 - [SEO](#seo)
+- [Legal](#legal)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Roadmap](#roadmap)
 - [Límites conocidos](#límites-conocidos)
@@ -214,6 +215,8 @@ Persistencia de los logs: con Upstash Redis configurado, se guardan hasta 200 en
 app/
   page.tsx                 → interfaz principal (textarea + resultados)
   acerca-de/page.tsx       → qué es, planes de uso, cómo funciona y stack
+  privacidad/page.tsx      → política de privacidad y cookies
+  terminos/page.tsx        → términos y condiciones
   panel/page.tsx           → panel de observabilidad (solo administradores)
   api/check/route.ts       → endpoint que orquesta todo el pipeline
   api/logs/route.ts        → endpoint de logs para el panel (protegido)
@@ -221,6 +224,7 @@ app/
 middleware.ts              → activa Clerk solo si está configurado
 lib/
   seo.ts                   → constantes SEO centralizadas (URL, autor, etc.)
+  cookie-consent.ts        → estado compartido del consentimiento de cookies
   preprocess.ts            → normalización, oraciones, tokenización, n-gramas
   winnowing.ts             → fingerprinting (coincidencias exactas/casi exactas)
   minhash.ts               → MinHash + LSH (similitud aproximada)
@@ -246,6 +250,7 @@ components/
   structured-data.tsx      → JSON-LD (schema.org) para SEO
   score-cards.tsx, source-list.tsx, highlighted-text.tsx, theme-toggle.tsx
   turnstile-widget.tsx, turnstile-gate.tsx, panel-dashboard.tsx, home-client.tsx
+  cookie-consent-banner.tsx, analytics-loader.tsx
 ```
 
 ## SEO
@@ -263,6 +268,16 @@ Incluye:
 - `/panel` lleva `robots: { index: false, follow: false }` explícito además de estar bloqueado en `robots.txt` (doble barrera).
 
 **Importante**: `public/og-image.png` (1200×630 recomendado) y `public/favicon.png` deben existir en el repositorio para que las miniaturas y el icono se muestren correctamente — este proyecto no los incluye por defecto, añádelos tú.
+
+## Legal
+
+Hay tres piezas nuevas, pensadas para poder operar el plan Pro de pago sin dejar huecos legales obvios (RGPD / LSSI-CE en España):
+
+- **`/privacidad`** — qué datos se recogen realmente (revisado contra el código, no genérico), qué terceros los procesan (Clerk, Upstash, Hugging Face, los buscadores, Cloudflare, Aitor's Analytics) y una tabla de cookies.
+- **`/terminos`** — planes y precios, uso aceptable, exclusión de garantías (el resultado es orientativo, no una prueba pericial), y una política de cancelación/reembolso de 14 días para el plan Pro.
+- **Banner de consentimiento de cookies** (`components/cookie-consent-banner.tsx`): el script de analítica (`components/analytics-loader.tsx`) **no se carga hasta que el usuario pulsa "Aceptar"**. La elección se puede cambiar en cualquier momento desde "Preferencias de cookies" en el pie de página.
+
+**Importante**: estos textos son un punto de partida razonable, redactados con precisión sobre lo que este código hace, pero no sustituyen la revisión de un abogado — así se indica también dentro de ambas páginas. Antes de cobrar el plan Pro a usuarios reales, conviene esa revisión profesional.
 
 ## Roadmap
 
