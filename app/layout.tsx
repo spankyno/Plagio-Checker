@@ -118,6 +118,13 @@ export default function RootLayout({
 
         <CookieConsentBanner />
         <AnalyticsLoader />
+        {/* Script de seguimiento propio (dashboard de visitas) */}
+        <script
+          src="https://aitors-hub-dashboard.asanchezgu.workers.dev/tracker.js"
+          data-app="plagio-checker"
+          data-key="ak_af4debc61c63450ea7f7ac437ea27480"
+          async
+        />
       </body>
     </html>
   );
